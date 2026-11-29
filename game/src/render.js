@@ -378,10 +378,19 @@ function drawBanner(ctx, match) {
   }
 }
 
-/** The fight screen: stage, fighters, particles, HUD, banner. */
-export function drawFight(ctx, match, time) {
+/** The fight screen: stage, fighters, particles, HUD, banner.
+ * opts.zoom {scale, cx, cy} (screenshot mode only — the cover re-capture):
+ * magnifies the world layer (stage, fighters, particles) around the fight
+ * action while the HUD, banner and hint stay unscaled and legible. The live
+ * game loop never passes opts, so gameplay framing is untouched. */
+export function drawFight(ctx, match, time, opts = {}) {
   ctx.save();
   if (match.shake > 0) ctx.translate((Math.random() - 0.5) * match.shake, (Math.random() - 0.5) * match.shake);
+  if (opts.zoom) {
+    ctx.translate(VIEW.width / 2, VIEW.height / 2);
+    ctx.scale(opts.zoom.scale, opts.zoom.scale);
+    ctx.translate(-opts.zoom.cx, -opts.zoom.cy);
+  }
   drawStage(ctx, time);
   drawFighter(ctx, match.a, time);
   drawFighter(ctx, match.b, time);
@@ -396,7 +405,9 @@ export function drawFight(ctx, match, time) {
   drawHud(ctx, match);
   drawBanner(ctx, match);
   // Small faint attack-key hint only; full controls live on the title screen.
-  text(ctx, 'P1: F G H J  ·  P2: , . /', 950, 524, 11, 'rgba(255,255,255,0.28)', 'right');
+  // P1 only, right-aligned with a clear margin — the old two-player line ran
+  // off the right edge of the frame.
+  text(ctx, 'P1: F G H J', 940, 524, 11, 'rgba(255,255,255,0.28)', 'right');
 }
 
 function drawTitle(ctx, time) {
@@ -508,12 +519,12 @@ export function createRenderer(canvas) {
   canvas.width = VIEW.width;
   canvas.height = VIEW.height;
   return {
-    draw(screen, state, time) {
+    draw(screen, state, time, opts = {}) {
       ctx.clearRect(0, 0, VIEW.width, VIEW.height);
       if (screen === SCREEN.TITLE) drawTitle(ctx, time);
       else if (screen === SCREEN.MODE) drawMode(ctx, state.modeCursor);
       else if (screen === SCREEN.SELECT) drawSelect(ctx, state.picks, state.selectCursor, state.mode);
-      else if (screen === SCREEN.FIGHT) drawFight(ctx, state.match, time);
+      else if (screen === SCREEN.FIGHT) drawFight(ctx, state.match, time, opts);
       else if (screen === SCREEN.MATCH_END) drawMatchEnd(ctx, state.match);
     },
   };

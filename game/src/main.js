@@ -4,7 +4,7 @@
 //
 // Screens: title -> mode -> select -> fight -> matchEnd. Mouse and keyboard
 // both work everywhere; P1 uses WASD + F/G/H/J, P2 uses arrows + , . /
-import { FIGHTERS, STEP } from './config.js';
+import { FIGHTERS, GROUND_Y, STEP } from './config.js';
 import { PHASE, createMatch, stepMatch } from './engine.js';
 import { cpuInput, mulberry32 } from './cpu.js';
 import { createAudio } from './audio.js';
@@ -170,8 +170,16 @@ if (shot) {
   const staged = stageShot(shot, seed);
   state.screen = staged.screen;
   Object.assign(state, staged.state);
-  renderer.draw(state.screen, state, 60);
-  renderer.draw(state.screen, state, 61);
+  const opts = {};
+  if (shot === 'cover' && staged.state.match) {
+    // Cover re-capture: 2x zoom on the world layer, centred on the fight
+    // action, so the fighters dominate the frame. HUD stays unscaled.
+    // Screenshot-only — the live loop never passes opts.
+    const m = staged.state.match;
+    opts.zoom = { scale: 2, cx: (m.a.x + m.b.x) / 2, cy: GROUND_Y - 62 };
+  }
+  renderer.draw(state.screen, state, 60, opts);
+  renderer.draw(state.screen, state, 61, opts);
   window.__shotReady = true;
 } else {
   announce('Ember Clash. Press Enter to play.');
