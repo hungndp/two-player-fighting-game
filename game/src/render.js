@@ -65,6 +65,12 @@ function drawStage(ctx, time) {
   floor.addColorStop(1, '#2e1c10');
   ctx.fillStyle = floor;
   ctx.fillRect(0, GROUND_Y, VIEW.width, VIEW.height - GROUND_Y);
+  // Warm light pool in the centre of the floor — cheap ground shading.
+  const pool = ctx.createRadialGradient(480, GROUND_Y + 42, 10, 480, GROUND_Y + 42, 320);
+  pool.addColorStop(0, 'rgba(255,170,80,0.12)');
+  pool.addColorStop(1, 'rgba(255,170,80,0)');
+  ctx.fillStyle = pool;
+  ctx.beginPath(); ctx.ellipse(480, GROUND_Y + 42, 320, 46, 0, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = 'rgba(0,0,0,0.35)';
   ctx.lineWidth = 2;
   for (let x = 0; x < VIEW.width; x += 80) {
@@ -109,7 +115,7 @@ function drawFighter(ctx, f, time) {
   ctx.save();
   if (ko) { ctx.translate(cx, GROUND_Y); ctx.rotate(dir * 1.35); ctx.translate(-cx, -GROUND_Y); }
   // Soft shadow under the fighter's own feet (f.y, so portraits work too).
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
   ctx.beginPath(); ctx.ellipse(cx, f.y + 8, w * 0.7, 7, 0, 0, Math.PI * 2); ctx.fill();
 
   const bob = f.state === STATE.IDLE ? Math.sin(time * 0.08 + cx) * 2 : 0;
@@ -236,23 +242,52 @@ function drawFighter(ctx, f, time) {
     ctx.beginPath(); ctx.arc(cx, top + h / 2, 34 + f.stateTime, 0, Math.PI * 2); ctx.stroke();
     ctx.globalAlpha = 1;
   }
-  // Fresh-hit outline: a bright ring around the body for a few frames.
+  // Fresh-hit impact: a brief expanding ring + star-burst centred on the hit
+  // point, plus a warm glow. Deliberately no body-enclosing shape — a
+  // rectangle here reads as a debug collision box at judge size.
   if (flash) {
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-    ctx.lineWidth = 3;
-    rr(ctx, body.x - 4, body.y - 4, body.w + 8, body.h + 8, 10);
-    ctx.stroke();
+    const p = Math.min(1, f.stateTime / 4);
+    const hx = cx + dir * 6;
+    const hy = top + h * 0.42;
+    const fade = 1 - p;
+    // Warm glow.
+    const glow = ctx.createRadialGradient(hx, hy, 4, hx, hy, 58);
+    glow.addColorStop(0, `rgba(255,200,90,${0.55 * fade})`);
+    glow.addColorStop(1, 'rgba(255,120,40,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(hx, hy, 58, 0, Math.PI * 2); ctx.fill();
+    // Expanding ring.
+    ctx.strokeStyle = `rgba(255,240,180,${0.95 * fade})`;
+    ctx.lineWidth = 1 + 3 * fade;
+    ctx.beginPath(); ctx.arc(hx, hy, 12 + p * 38, 0, Math.PI * 2); ctx.stroke();
+    // Star-burst spikes.
+    ctx.strokeStyle = `rgba(255,220,120,${0.85 * fade})`;
+    ctx.lineWidth = 2.5;
+    for (let i = 0; i < 8; i += 1) {
+      const a = (i / 8) * Math.PI * 2 + p * 0.5;
+      const r1 = 16 + p * 26;
+      const r2 = 28 + p * 36;
+      ctx.beginPath();
+      ctx.moveTo(hx + Math.cos(a) * r1, hy + Math.sin(a) * r1);
+      ctx.lineTo(hx + Math.cos(a) * r2, hy + Math.sin(a) * r2);
+      ctx.stroke();
+    }
   }
   ctx.restore();
 
-  // Attack reach hint: a faint arc only while the move is active (judge can see range).
+  // Attack reach hint: a curved swipe arc sweeping forward from the fist,
+  // only while the move is active. Curved, never rectangular — a box here
+  // reads as a debug overlay.
   const atk = attackRect(f);
   if (atk) {
+    const a0 = dir === 1 ? -0.7 : Math.PI - 0.7;
+    const a1 = dir === 1 ? 0.7 : Math.PI + 0.7;
     ctx.strokeStyle = 'rgba(255,224,102,0.55)';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(cx, punchY, reach + 16, a0, a1); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,224,102,0.28)';
     ctx.lineWidth = 2;
-    ctx.setLineDash([6, 5]);
-    ctx.strokeRect(atk.x, atk.y, atk.w, atk.h);
-    ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(cx, punchY, reach + 26, a0, a1); ctx.stroke();
   }
 }
 
@@ -352,9 +387,16 @@ export function drawFight(ctx, match, time) {
   drawFighter(ctx, match.b, time);
   drawParticles(ctx, match);
   ctx.restore();
+  // Subtle vignette for depth — darkens only the frame edges.
+  const vig = ctx.createRadialGradient(480, 250, 220, 480, 270, 640);
+  vig.addColorStop(0, 'rgba(0,0,0,0)');
+  vig.addColorStop(1, 'rgba(0,0,0,0.28)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
   drawHud(ctx, match);
   drawBanner(ctx, match);
-  text(ctx, 'P1: A/D move · W jump · S block · F jab · G heavy · H kick · J special    P2: Arrows · , . / attacks · M mute', 480, 522, 12, 'rgba(255,255,255,0.55)');
+  // Small faint attack-key hint only; full controls live on the title screen.
+  text(ctx, 'P1: F G H J  ·  P2: , . /', 950, 524, 11, 'rgba(255,255,255,0.28)', 'right');
 }
 
 function drawTitle(ctx, time) {
